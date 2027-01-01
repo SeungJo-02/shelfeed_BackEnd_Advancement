@@ -34,3 +34,17 @@ datasources:
     type: grafana-testdata-datasource
     uid: testdata
     isDefault: false
+
+  # 인덱스 실험 전용 DB(3309). performance_schema digest · information_schema 크기 · mysql.slow_log 를 SQL 로 읽는다
+  - name: MySQL-index
+    type: mysql
+    uid: mysql-index
+    access: proxy
+    url: host.docker.internal:3309
+    user: monitor
+    isDefault: false
+    jsonData:
+      database: shelfeed
+      maxOpenConns: 2
+    secureJsonData:
+      password: monitor1234
