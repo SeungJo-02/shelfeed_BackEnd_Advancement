@@ -20,13 +20,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 컬럼을 손대는 마이그레이션을 실제 MySQL 에서 검증한다.
- * V2(books.aladin_item_id 보정)의 세 분기와 V4(reviews.view_count 추가)의 멱등 분기를 본다.
+ * V2(books.aladin_item_id 보정)의 세 분기, V4(reviews.view_count 추가)의 멱등 분기,
+ * V5·V6(notifications(member_id) 인덱스를 INVISIBLE 로 만든 뒤 VISIBLE 로 전환)을 본다.
  *
  * <p>공유 컨테이너({@code TestContainerSupport})는 이미 Flyway 가 적용된 상태라 "옛 스키마"를 만들 수 없어
  * 전용 컨테이너를 쓴다. 상태별로 DB 를 새로 만들고 V1 을 실행한 뒤 컬럼을 되돌려 옛 덤프를 흉내 낸다.
  * {@code flyway_schema_history} 는 만들지 않으므로 baseline-on-migrate 경로(V1 건너뜀 → V2 부터)가 그대로 탄다.
  */
-@DisplayName("Flyway 마이그레이션: V2 컬럼 보정 · V4 조회수 컬럼 추가")
+@DisplayName("Flyway 마이그레이션: V2 컬럼 보정 · V4 조회수 컬럼 추가 · V5·V6 알림 인덱스")
 class RenameAladinItemIdMigrationTest {
 
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
@@ -79,7 +80,7 @@ class RenameAladinItemIdMigrationTest {
         Flyway flyway = migrate(db);
 
         assertThat(columns(db)).containsExactly("external_item_id");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
         assertThat(query(db, "SELECT COUNT(*) FROM genres")).containsExactly("15");
         assertThat(query(db, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='" + db
                 + "' AND table_name='member_user_id_seq'")).containsExactly("1");
@@ -87,6 +88,25 @@ class RenameAladinItemIdMigrationTest {
         assertThat(query(db, "SELECT CONCAT(COLUMN_TYPE,' ',IS_NULLABLE) FROM information_schema.COLUMNS "
                 + "WHERE TABLE_SCHEMA='" + db + "' AND TABLE_NAME='reviews' AND COLUMN_NAME='view_count'"))
                 .containsExactly("int NO");
+        // V5·V6: 알림 member_id 인덱스가 보이는 상태로 있다
+        assertThat(notificationMemberIndexVisibility(db)).containsExactly("YES");
+    }
+
+    @Test
+    @DisplayName("V5 까지만 적용하면 알림 인덱스는 INVISIBLE 이고, V6 에서 VISIBLE 이 된다")
+    void notificationIndexIsInvisibleUntilV6() throws Exception {
+        String db = "noti_index";
+        exec(null, "CREATE DATABASE " + db + " CHARACTER SET utf8mb4");
+
+        migrate(db, "5");
+        assertThat(notificationMemberIndexVisibility(db)).containsExactly("NO");
+        assertThat(query(db, "SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS "
+                + "WHERE TABLE_SCHEMA='" + db + "' AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notifications_member'"))
+                .containsExactly("member_id");
+
+        Flyway flyway = migrate(db);
+        assertThat(notificationMemberIndexVisibility(db)).containsExactly("YES");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
     }
 
     @Test
@@ -134,11 +154,16 @@ class RenameAladinItemIdMigrationTest {
     }
 
     private static Flyway migrate(String db) {
+        return migrate(db, "latest");
+    }
+
+    private static Flyway migrate(String db, String target) {
         Flyway flyway = Flyway.configure()
                 .dataSource(jdbcUrl(db), "root", "root")
                 .locations("classpath:db/migration")
                 .baselineOnMigrate(true)
                 .baselineVersion("1")
+                .target(target)
                 .load();
         flyway.migrate();
         return flyway;
@@ -146,14 +171,20 @@ class RenameAladinItemIdMigrationTest {
 
     private static void assertHistoryAndNoRoutine(String db, Flyway flyway) throws Exception {
         MigrationInfo current = flyway.info().current();
-        assertThat(current.getVersion().getVersion()).isEqualTo("4");
+        assertThat(current.getVersion().getVersion()).isEqualTo("6");
         List<String> applied = new ArrayList<>();
         for (MigrationInfo mi : flyway.info().applied()) applied.add(mi.getDescription());
         assertThat(applied).contains("<< Flyway Baseline >>", "rename aladin item id", "ensure member user id seq",
-                "add review view count", "genres seed");
+                "add review view count", "add notification member index", "make notification member index visible",
+                "genres seed");
         assertThat(query(db, "SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='" + db + "'"))
                 .containsExactly("0");
         assertThat(query(db, "SELECT COUNT(*) FROM genres")).containsExactly("15");
+    }
+
+    private static List<String> notificationMemberIndexVisibility(String db) throws Exception {
+        return query(db, "SELECT DISTINCT IS_VISIBLE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='" + db
+                + "' AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notifications_member'");
     }
 
     private static List<String> columns(String db) throws Exception {
