@@ -980,7 +980,7 @@
     - `notificationId`: Long
     - `type`: `NotificationType` (enum, 문자열로 직렬화)
     - `message`: String
-    - `isRead`: boolean (`@JsonProperty("isRead")`) — `notificationId <= 회원의 알림 읽음 기준 번호`면 true (#88). `notifications.is_read` 는 보지 않는다.
+    - `isRead`: boolean (`@JsonProperty("isRead")`) — `notificationId <= 회원의 알림 읽음 기준 번호`면 true (#88). 알림 행에는 읽음 칸이 없다(V8 에서 `is_read` 삭제).
     - `actor`: object (nullable; actor 없으면 null → 제외)
       - `userId`: Long
       - `nickname`: String

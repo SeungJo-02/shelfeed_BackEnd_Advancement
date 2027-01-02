@@ -7,7 +7,8 @@
 --   - 새로 넣는 행의 절반: 몰린 회원 50명(member_id 끝 두 자리가 37)에게 번갈아. 한 명당 약 10만 건
 --   - 나머지 절반: 일반 시드 회원 4,949명에게 고르게. 한 명당 약 1,000건
 --   - 행 순서는 두 묶음이 번갈아 나오게 넣는다. 실제처럼 여러 회원의 알림이 시간순으로 섞인다
---   - 읽음 60%, 삭제 0% (기본 시드와 같은 비율). 나머지 컬럼은 기존 시드 알림을 돌려 가며 복사한다
+--   - 삭제 0%. 나머지 컬럼은 기존 시드 알림을 돌려 가며 복사한다
+--   - 읽음 상태는 알림 행에 없다(#88, V8 에서 is_read 삭제). 측정용 읽음 상태는 k6/notification-read-cursor-reset.sql 이 만든다
 -- 결정적이다. 같은 기본 시드에서 돌리면 같은 데이터가 나온다.
 
 SET @target_total = 10000000;
@@ -40,10 +41,9 @@ CREATE PROCEDURE gen_notifications()
 BEGIN
   DECLARE v_off INT DEFAULT 0;
   WHILE v_off < @to_add DO
-    INSERT INTO notifications (is_deleted, is_read, actor_member_id, comment_id, comment_like_id, created_at,
+    INSERT INTO notifications (is_deleted, actor_member_id, comment_id, comment_like_id, created_at,
                                follow_id, member_id, review_id, review_like_id, message, type)
     SELECT 0,
-           (CRC32(v_off + s.n) % 10) < 6,
            src.actor_member_id, src.comment_id, src.comment_like_id,
            TIMESTAMP('2026-09-01') + INTERVAL (v_off + s.n) SECOND,
            src.follow_id,

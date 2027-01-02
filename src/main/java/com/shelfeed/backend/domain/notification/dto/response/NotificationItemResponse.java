@@ -46,7 +46,7 @@ public class NotificationItemResponse {
      * actor는 더 이상 Notification의 연관관계가 아니므로 호출측이 별도 조회해 넘긴다.
      * (시스템 알림이거나 행위자가 탈퇴한 경우 null)
      *
-     * @param readCursor 받는 회원의 알림 읽음 기준 번호. 이 번호 이하면 읽음이다(#88). notifications.is_read 는 보지 않는다.
+     * @param readCursor 받는 회원의 알림 읽음 기준 번호. 이 번호 이하면 읽음이다(#88). 알림 행에는 읽음 칸이 없다(V8).
      */
     public static NotificationItemResponse of(Notification n, Member actor, long readCursor) {
         return NotificationItemResponse.builder()

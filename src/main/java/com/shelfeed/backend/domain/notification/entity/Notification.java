@@ -55,9 +55,6 @@ public class Notification {
     private String message;
 
     @Column(nullable = false)
-    private boolean isRead = false;
-
-    @Column(nullable = false)
     private boolean isDeleted = false;
 
     @CreatedDate
