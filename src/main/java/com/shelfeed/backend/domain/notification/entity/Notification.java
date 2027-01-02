@@ -106,7 +106,6 @@ public class Notification {
 
     //비즈니스 메서드
     //읽음 처리
-    public void beReaded(){this.isRead = true;}
     //소프트 삭제
     public void delete (){this.isDeleted = true;}
 }

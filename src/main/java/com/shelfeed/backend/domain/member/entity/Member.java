@@ -75,6 +75,13 @@ public class Member extends BaseTimeEntity {
     private LocalDateTime lastLoginAt;
     private LocalDateTime withdrawnAt;
 
+    // 알림 읽음 기준 번호(#88). 이 번호 이하의 알림은 읽음이다.
+    // 엔티티 저장으로는 절대 쓰지 않는다. Member 는 @DynamicUpdate 가 없어 프로필 수정 같은 저장이 모든 칸을 다시 쓰는데,
+    // 그때 읽어 둔 옛 값으로 덮어쓰지 않게 insertable/updatable = false 로 막는다. 바꾸는 것은
+    // MemberRepository.advanceNotificationReadCursor 뿐이다. 새 회원은 DB 기본값 0 이라 모든 알림이 안 읽음이다.
+    @Column(name = "notification_read_cursor", nullable = false, insertable = false, updatable = false)
+    private long notificationReadCursor;
+
     // 계정 생성하고 수정 안되는 것들
     public static Member createLocal(Long memberUserId, String email, String encodedPassword, String nickname, String bio) {
         Member member = new Member();

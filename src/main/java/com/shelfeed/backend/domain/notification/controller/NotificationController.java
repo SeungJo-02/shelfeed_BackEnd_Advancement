@@ -8,7 +8,6 @@ import com.shelfeed.backend.global.security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,24 +36,16 @@ public class NotificationController {
                 notificationService.getMyNotifications(memberUserId, cursor, limit));
     }
 
-    // 알림 읽음 처리  PATCH /api/v1/notifications/{notificationId}/read
-    @PatchMapping("/{notificationId}/read")
-    public ApiResponse<Void> markAsRead(
-            @PathVariable @Positive(message = "유효하지 않은 알림 ID입니다.") Long notificationId,
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        Long memberUserId = userDetails.getMember().getMemberUserId();
-        notificationService.markAsRead(memberUserId, notificationId);
-        return ApiResponse.success(200, "알림을 읽음 처리했습니다.");
-    }
-
-    // 전체 알림 읽음 처리  PATCH /api/v1/notifications/read-all
+    // 알림 읽음 처리  PATCH /api/v1/notifications/read-all?upToNotificationId=
+    // 알림 페이지를 열 때 부른다. upToNotificationId(화면에 보인 가장 최신 알림 번호)까지 읽음이 된다(#88).
+    // 알림 하나만 읽음 API(PATCH /{notificationId}/read)는 #88 에서 없앴다.
     @PatchMapping("/read-all")
     public ApiResponse<Void> markAllAsRead(
+            @RequestParam(required = false) @Positive(message = "유효하지 않은 알림 ID입니다.") Long upToNotificationId,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         Long memberUserId = userDetails.getMember().getMemberUserId();
-        notificationService.markAllAsRead(memberUserId);
+        notificationService.markAllAsRead(memberUserId, upToNotificationId);
         return ApiResponse.success(200, "모든 알림을 읽음 처리했습니다.");
     }
 
