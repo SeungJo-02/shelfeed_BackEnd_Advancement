@@ -47,3 +47,7 @@ __pycache__/
 
 ### 개인 문서 (이력서 등 — 커밋 금지) ###
 docs/seungjo/
+
+### k6 thread dump 원본 (#91, 수백 MB — 요약만 커밋) ###
+k6/results/thread-dump/*/
+k6/results/thread-dump/*.log
