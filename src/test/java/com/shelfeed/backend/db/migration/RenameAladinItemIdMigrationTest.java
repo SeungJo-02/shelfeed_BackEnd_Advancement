@@ -21,13 +21,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 컬럼을 손대는 마이그레이션을 실제 MySQL 에서 검증한다.
  * V2(books.aladin_item_id 보정)의 세 분기, V4(reviews.view_count 추가)의 멱등 분기,
- * V5·V6(notifications(member_id) 인덱스를 INVISIBLE 로 만든 뒤 VISIBLE 로 전환)을 본다.
+ * V5·V6(notifications(member_id) 인덱스를 INVISIBLE 로 만든 뒤 VISIBLE 로 전환),
+ * V7(알림 읽음 기준 번호 추가와 기존 알림 전부 읽음 초기화), V8(notifications.is_read 삭제)을 본다.
  *
  * <p>공유 컨테이너({@code TestContainerSupport})는 이미 Flyway 가 적용된 상태라 "옛 스키마"를 만들 수 없어
  * 전용 컨테이너를 쓴다. 상태별로 DB 를 새로 만들고 V1 을 실행한 뒤 컬럼을 되돌려 옛 덤프를 흉내 낸다.
  * {@code flyway_schema_history} 는 만들지 않으므로 baseline-on-migrate 경로(V1 건너뜀 → V2 부터)가 그대로 탄다.
  */
-@DisplayName("Flyway 마이그레이션: V2 컬럼 보정 · V4 조회수 컬럼 추가 · V5·V6 알림 인덱스")
+@DisplayName("Flyway 마이그레이션: V2 컬럼 보정 · V4 조회수 컬럼 추가 · V5·V6 알림 인덱스 · V7·V8 읽음 기준 번호")
 class RenameAladinItemIdMigrationTest {
 
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
@@ -80,7 +81,7 @@ class RenameAladinItemIdMigrationTest {
         Flyway flyway = migrate(db);
 
         assertThat(columns(db)).containsExactly("external_item_id");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
         assertThat(query(db, "SELECT COUNT(*) FROM genres")).containsExactly("15");
         assertThat(query(db, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='" + db
                 + "' AND table_name='member_user_id_seq'")).containsExactly("1");
@@ -90,6 +91,9 @@ class RenameAladinItemIdMigrationTest {
                 .containsExactly("int NO");
         // V5·V6: 알림 member_id 인덱스가 보이는 상태로 있다
         assertThat(notificationMemberIndexVisibility(db)).containsExactly("YES");
+        // V8: 읽음 여부는 members 의 기준 번호로만 판단하고 알림 행에는 칸이 없다
+        assertThat(query(db, "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='" + db
+                + "' AND TABLE_NAME='notifications' AND COLUMN_NAME='is_read'")).containsExactly("0");
     }
 
     @Test
@@ -106,7 +110,35 @@ class RenameAladinItemIdMigrationTest {
 
         Flyway flyway = migrate(db);
         assertThat(notificationMemberIndexVisibility(db)).containsExactly("YES");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
+    }
+
+    @Test
+    @DisplayName("V7: 기존 알림은 전부 읽음 — 기준 번호가 회원별 최신 알림 번호가 되고, 알림 없는 회원은 0 이다")
+    void readCursorStartsAtEachMembersLatestNotification() throws Exception {
+        String db = "read_cursor";
+        exec(null, "CREATE DATABASE " + db + " CHARACTER SET utf8mb4");
+        migrate(db, "6");
+        for (int i = 1; i <= 3; i++) {
+            exec(db, "INSERT INTO members (created_at,updated_at,email,password,nickname,member_user_id,role,status,"
+                    + "library_visibility,notification_preferences,email_verified,onboarding_completed,"
+                    + "follower_count,following_count,review_count) VALUES (NOW(),NOW(),'m" + i + "@shelfeed.com','x','m" + i + "',"
+                    + (900100 + i) + ",'USER','ACTIVE','PUBLIC','{}',b'1',b'1',0,0,0)");
+        }
+        List<String> ids = query(db, "SELECT member_id FROM members ORDER BY member_user_id");
+        // 회원1: 알림 두 건(읽음 섞임), 회원2: 한 건, 회원3: 없음
+        for (String[] row : new String[][]{{ids.get(0), "1"}, {ids.get(1), "0"}, {ids.get(0), "0"}}) {
+            exec(db, "INSERT INTO notifications (member_id, type, is_read, is_deleted, created_at) VALUES ("
+                    + row[0] + ", 'SYSTEM', b'" + row[1] + "', b'0', NOW())");
+        }
+
+        migrate(db);
+
+        assertThat(query(db, "SELECT CONCAT(m.member_user_id, ':', (m.notification_read_cursor = "
+                + "COALESCE((SELECT MAX(n.notification_id) FROM notifications n WHERE n.member_id = m.member_id), 0))) "
+                + "FROM members m ORDER BY m.member_user_id"))
+                .containsExactly("900101:1", "900102:1", "900103:1");
+        assertThat(query(db, "SELECT notification_read_cursor FROM members WHERE member_user_id = 900103")).containsExactly("0");
     }
 
     @Test
@@ -171,12 +203,12 @@ class RenameAladinItemIdMigrationTest {
 
     private static void assertHistoryAndNoRoutine(String db, Flyway flyway) throws Exception {
         MigrationInfo current = flyway.info().current();
-        assertThat(current.getVersion().getVersion()).isEqualTo("6");
+        assertThat(current.getVersion().getVersion()).isEqualTo("8");
         List<String> applied = new ArrayList<>();
         for (MigrationInfo mi : flyway.info().applied()) applied.add(mi.getDescription());
         assertThat(applied).contains("<< Flyway Baseline >>", "rename aladin item id", "ensure member user id seq",
                 "add review view count", "add notification member index", "make notification member index visible",
-                "genres seed");
+                "add notification read cursor", "drop notification is read", "genres seed");
         assertThat(query(db, "SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='" + db + "'"))
                 .containsExactly("0");
         assertThat(query(db, "SELECT COUNT(*) FROM genres")).containsExactly("15");

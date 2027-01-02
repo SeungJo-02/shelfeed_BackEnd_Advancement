@@ -30,6 +30,9 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class NotificationService {
 
+    // 안 읽은 개수는 여기까지만 센다. 화면은 이 값이면 99+ 로 보여 준다(#88).
+    static final int MAX_UNREAD_COUNT = 100;
+
     private final NotificationRepository notificationRepository;
     private final MemberRepository memberRepository;
     private final FollowRepository followRepository;
@@ -99,6 +102,7 @@ public class NotificationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
         Long cursorId = cursorUtils.decode(cursor);
+        long readCursor = receiver.getNotificationReadCursor();
         List<Notification> notifications = notificationRepository.findMyNotifications(
                 receiver.getMemberId(),
                 cursorId,
@@ -110,7 +114,7 @@ public class NotificationService {
         Map<Long, Member> actors = loadActors(notifications);
 
         List<NotificationItemResponse> all = notifications.stream()
-                .map(n -> NotificationItemResponse.of(n, actors.get(n.getActorId())))
+                .map(n -> NotificationItemResponse.of(n, actors.get(n.getActorId()), readCursor))
                 .toList();
         boolean hasNext = all.size() > limit;
         List<NotificationItemResponse> content = hasNext ? all.subList(0, limit) : all;
@@ -134,36 +138,30 @@ public class NotificationService {
                 .collect(Collectors.toMap(Member::getMemberId, m -> m));
     }
 
+    /**
+     * 알림을 읽음으로 한다(#88). 알림 페이지를 열 때 부른다.
+     * 알림 행은 고치지 않고 회원의 기준 번호만 옮긴다 — 안 읽은 알림이 몇 건이든 회원 행 1개 UPDATE 다.
+     *
+     * @param upToNotificationId 화면에 보인 가장 최신 알림 번호. 없으면 그 회원의 최신 알림까지.
+     *                           보는 사이 새로 온 알림이 읽음으로 잡히지 않게 하려는 값이다.
+     *                           그 회원의 최신 알림 번호를 넘으면 잘라 낸다. 기준 번호는 줄지 않는다(멱등).
+     */
     @Transactional
-    public void markAsRead(Long memberUserId, Long notificationId) {
-        Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTIFICATION_NOT_FOUND));
-
-        // 서비스 분리 후에는 토큰 클레임의 memberId를 그대로 비교해 이 조회를 없앤다.
-        Long callerMemberId = memberRepository.findByMemberUserId(memberUserId)
-                .map(Member::getMemberId)
-                .orElse(null);
-
-        if (callerMemberId == null || !notification.getReceiverId().equals(callerMemberId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-
-        notification.beReaded();
-    }
-
-    // 전체 알림 읽음 처리 — 멱등 (이미 모두 읽음이면 0건 업데이트)
-    @Transactional
-    public void markAllAsRead(Long memberUserId) {
+    public void markAllAsRead(Long memberUserId, Long upToNotificationId) {
         Member receiver = memberRepository.findByMemberUserId(memberUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
-        notificationRepository.markAllAsRead(receiver.getMemberId());
+        Long latest = notificationRepository.findLatestNotificationId(receiver.getMemberId());
+        if (latest == null) return;   // 받은 알림이 없다
+        long upTo = upToNotificationId == null ? latest : Math.min(upToNotificationId, latest);
+        memberRepository.advanceNotificationReadCursor(receiver.getMemberId(), upTo);
     }
 
     public UnreadCountResponse getUnreadCount(Long memberUserId) {
         Member receiver = memberRepository.findByMemberUserId(memberUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
 
-        long unreadCount = notificationRepository.countUnread(receiver.getMemberId());
+        long unreadCount = notificationRepository.countUnread(
+                receiver.getMemberId(), receiver.getNotificationReadCursor(), MAX_UNREAD_COUNT);
         return UnreadCountResponse.of(unreadCount);
     }
 

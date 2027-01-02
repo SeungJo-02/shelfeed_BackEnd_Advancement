@@ -980,7 +980,7 @@
     - `notificationId`: Long
     - `type`: `NotificationType` (enum, 문자열로 직렬화)
     - `message`: String
-    - `isRead`: boolean (`@JsonProperty("isRead")`)
+    - `isRead`: boolean (`@JsonProperty("isRead")`) — `notificationId <= 회원의 알림 읽음 기준 번호`면 true (#88). 알림 행에는 읽음 칸이 없다(V8 에서 `is_read` 삭제).
     - `actor`: object (nullable; actor 없으면 null → 제외)
       - `userId`: Long
       - `nickname`: String
@@ -993,27 +993,28 @@
   - `hasNext`: boolean
   - `size`: int
 
-### PATCH /api/v1/notifications/{notificationId}/read
-- **목적**: 단일 알림 읽음 처리.
-- **인증**: 인증 필요.
-- **파라미터 (path)**: `notificationId`: Long, required — 제약 `@Positive("유효하지 않은 알림 ID입니다.")`.
-- **요청 바디**: 없음.
-- **응답**: `200 OK`, message `"알림을 읽음 처리했습니다."`, `data` 없음 (`ApiResponse<Void>`).
+### ~~PATCH /api/v1/notifications/{notificationId}/read~~ (삭제, #88)
+- 단일 알림 읽음 처리는 없앴다. 알림 페이지를 열 때 `PATCH /read-all`을 부른다.
 
 ### PATCH /api/v1/notifications/read-all
-- **목적**: 내 모든 알림 일괄 읽음 처리.
+- **목적**: 알림 읽음 처리. 알림 페이지를 열 때 부른다 (#88).
+- **동작**: 알림 행은 고치지 않고 회원의 알림 읽음 기준 번호(`members.notification_read_cursor`)만 앞으로 옮긴다. 안 읽은 알림이 몇 건이든 회원 행 1개 UPDATE 다.
 - **인증**: 인증 필요.
-- **파라미터**: 없음.
+- **파라미터 (query)**:
+  - `upToNotificationId`: Long, optional — 제약 `@Positive("유효하지 않은 알림 ID입니다.")`. 화면에 보인 가장 최신 알림 번호. 이 번호까지 읽음이 된다. 보는 사이 새로 온 알림이 읽음으로 잡히지 않게 하려는 값이다.
+    - 없으면 그 회원의 가장 최신 알림까지.
+    - 그 회원의 최신 알림 번호보다 크면 최신 알림 번호로 자른다.
+    - 기준 번호는 줄지 않는다. 지금보다 작은 값이면 아무것도 바꾸지 않는다 (멱등).
 - **요청 바디**: 없음.
 - **응답**: `200 OK`, message `"모든 알림을 읽음 처리했습니다."`, `data` 없음 (`ApiResponse<Void>`).
 
 ### GET /api/v1/notifications/unread-count
-- **목적**: 미읽음 알림 개수 조회.
+- **목적**: 미읽음 알림 개수 조회 (알림 배지).
 - **인증**: 인증 필요.
 - **파라미터**: 없음.
 - **요청 바디**: 없음.
 - **응답**: `200 OK`, `data` = `UnreadCountResponse`
-  - `unreadCount`: long
+  - `unreadCount`: long — **최대 100** (#88). 기준 번호보다 큰, 삭제되지 않은 알림 수. 100이면 화면에 `99+`로 표시한다.
 
 ---
 

@@ -69,4 +69,11 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Transactional
     @Query("UPDATE Member m SET m.followingCount = m.followingCount - 1 WHERE m.memberUserId IN :ids AND m.followingCount > 0")
     void decreaseFollowingCountBatch(@Param("ids") List<Long> ids);
+
+    // 알림 읽음 기준 번호를 앞으로만 옮긴다(#88). 작거나 같은 값이 오면 0건 업데이트.
+    // 같은 요청 안에서 이미 읽어 둔 Member 가 옛 값을 들고 있지 않게 영속성 컨텍스트를 비운다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE Member m SET m.notificationReadCursor = :upTo WHERE m.memberId = :memberId AND m.notificationReadCursor < :upTo")
+    int advanceNotificationReadCursor(@Param("memberId") Long memberId, @Param("upTo") long upTo);
 }

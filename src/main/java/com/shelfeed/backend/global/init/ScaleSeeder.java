@@ -469,8 +469,12 @@ public class ScaleSeeder implements CommandLineRunner {
         // 피드 항목 중 일부(약 1/5)에 FOLLOWING_REVIEW 알림
         List<long[]> notis = new ArrayList<>();
         for (long[] r : rows) if (rnd.nextInt(5) == 0) notis.add(r);
-        batch("INSERT INTO notifications (member_id, actor_member_id, type, review_id, review_like_id, comment_id, follow_id, message, is_read, is_deleted, created_at) VALUES (?, ?, 'FOLLOWING_REVIEW', ?, NULL, NULL, NULL, NULL, ?, 0, ?)",
-                notis, (ps, r) -> { ps.setLong(1, r[0]); ps.setLong(2, r[3]); ps.setLong(3, r[1]); ps.setBoolean(4, rnd.nextInt(10) < 6); ps.setTimestamp(5, minuteTs(r[2])); });
+        batch("INSERT INTO notifications (member_id, actor_member_id, type, review_id, review_like_id, comment_id, follow_id, message, is_deleted, created_at) VALUES (?, ?, 'FOLLOWING_REVIEW', ?, NULL, NULL, NULL, NULL, 0, ?)",
+                notis, (ps, r) -> {
+                    ps.setLong(1, r[0]); ps.setLong(2, r[3]); ps.setLong(3, r[1]);
+                    rnd.nextInt(10);   // is_read(V8 에서 삭제)에 쓰던 난수. 순서를 유지해 같은 시드에서 같은 데이터가 나오게 한다
+                    ps.setTimestamp(4, minuteTs(r[2]));
+                });
         log.info("[ScaleSeeder] feeds {}행 + FOLLOWING_REVIEW 알림 {}행 ({}ms)", rows.size(), notis.size(), System.currentTimeMillis() - t);
     }
 
@@ -497,15 +501,15 @@ public class ScaleSeeder implements CommandLineRunner {
             for (long[] c : cand.subList(0, Math.min(per, cand.size()))) rows.add(new long[]{m, c[0], c[1], c[2], c[3], c[4], c[5]});
         }
         String[] types = {"REVIEW_LIKE", "COMMENT", "FOLLOW"};
-        batch("INSERT INTO notifications (member_id, actor_member_id, type, review_id, review_like_id, comment_id, follow_id, message, is_read, is_deleted, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?, 0, ?)",
+        batch("INSERT INTO notifications (member_id, actor_member_id, type, review_id, review_like_id, comment_id, follow_id, message, is_deleted, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, 0, ?)",
                 rows, (ps, r) -> {
                     int type = (int) r[1];
                     ps.setLong(1, r[0]); ps.setLong(2, r[2]); ps.setString(3, types[type]);
                     if (type == 2) ps.setNull(4, Types.BIGINT); else ps.setLong(4, r[3]);
                     if (type == 1) ps.setLong(5, r[4]); else ps.setNull(5, Types.BIGINT);
                     if (type == 2) ps.setLong(6, r[5]); else ps.setNull(6, Types.BIGINT);
-                    ps.setBoolean(7, rnd.nextInt(10) < 6);
-                    ps.setTimestamp(8, minuteTs(r[6]));   // 알림은 원인 이벤트와 같은 시각
+                    rnd.nextInt(10);   // is_read(V8 에서 삭제)에 쓰던 난수. 순서를 유지해 같은 시드에서 같은 데이터가 나오게 한다
+                    ps.setTimestamp(7, minuteTs(r[6]));   // 알림은 원인 이벤트와 같은 시각
                 });
         log.info("[ScaleSeeder] notifications {}행 ({}ms)", rows.size(), System.currentTimeMillis() - t);
     }
