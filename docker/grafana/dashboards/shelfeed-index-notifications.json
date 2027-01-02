@@ -1,0 +1,1181 @@
+{
+  "uid": "shelfeed-index-notifications",
+  "title": "Shelfeed · 알림 인덱스 실험 (3309)",
+  "description": "알림 인덱스 전/후 비교용. 로컬 전용 DB(운영 RDS db.t3.micro 맞춤). 운영 수치가 아니다. 이슈 #87",
+  "tags": [
+    "shelfeed",
+    "index",
+    "experiment"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "editable": true,
+  "panels": [
+    {
+      "type": "text",
+      "id": 1,
+      "title": "측정 절차",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**측정할 때마다 (인덱스 전·후 각각)**\n\n1. 부하 없이 5분 둔다. \"행 읽기 방식\"과 \"슬로우 쿼리\"의 **바닥값**(exporter·Grafana 자체 조회분)을 적는다\n2. root 로 초기화한다 — `TRUNCATE TABLE performance_schema.events_statements_summary_by_digest; TRUNCATE TABLE mysql.slow_log;`\n3. 같은 k6 시나리오를 돌린다\n4. 시계열은 바닥값을 뺀 차이로, 쿼리별 표는 누적값 그대로 읽는다\n\n로컬 전용 DB다. 운영 수치가 아니다. 디스크 속도·t3 CPU 크레딧·네트워크 지연은 운영과 다르다."
+      }
+    },
+    {
+      "type": "row",
+      "id": 2,
+      "title": "실험 조건 — 전용 DB 3309 (운영 RDS db.t3.micro 맞춤, 로컬 전용)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      }
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "버퍼 풀",
+      "description": "innodb_buffer_pool_size. 운영 db.t3.micro 추정값(약 549~558 MiB)에 맞춘 값",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT @@innodb_buffer_pool_size AS v"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "notifications 행 수 (추정)",
+      "description": "information_schema.TABLES.TABLE_ROWS — InnoDB 추정치라 정확한 값은 COUNT(*)로 확인한다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT TABLE_ROWS AS v FROM information_schema.TABLES WHERE TABLE_SCHEMA='shelfeed' AND TABLE_NAME='notifications'"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 5,
+      "title": "notifications 데이터",
+      "description": "DATA_LENGTH(PK 클러스터드 인덱스 포함). information_schema_stats_expiry=0 이라 캐시 없이 바로 반영된다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT DATA_LENGTH AS v FROM information_schema.TABLES WHERE TABLE_SCHEMA='shelfeed' AND TABLE_NAME='notifications'"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 6,
+      "title": "notifications 인덱스",
+      "description": "INDEX_LENGTH. 보조 인덱스 크기 합. PK(클러스터드)는 DATA_LENGTH 에 들어간다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT INDEX_LENGTH AS v FROM information_schema.TABLES WHERE TABLE_SCHEMA='shelfeed' AND TABLE_NAME='notifications'"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 7,
+      "title": "notifications 인덱스 개수",
+      "description": "PK 포함. 인덱스 넣기 전에는 1(PK)이어야 한다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COUNT(DISTINCT INDEX_NAME) AS v FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='shelfeed' AND TABLE_NAME='notifications'"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": 8,
+      "title": "(데이터+인덱스) ÷ 버퍼 풀",
+      "description": "100%를 넘으면 테이블과 인덱스가 메모리에 다 못 들어간다. 다른 테이블도 버퍼 풀을 나눠 쓰므로 실제로는 더 빨리 넘친다. 15만 건과 1,000만 건을 가르는 값",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT (DATA_LENGTH+INDEX_LENGTH)/@@innodb_buffer_pool_size AS v FROM information_schema.TABLES WHERE TABLE_SCHEMA='shelfeed' AND TABLE_NAME='notifications'"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 9,
+      "title": "풀 스캔과 정렬 — 인덱스가 없으면 여기가 튄다",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "행 읽기 방식 (초당)",
+      "description": "read_rnd_next: 테이블을 처음부터 순서대로 읽음, 주로 풀 스캔(임시 테이블·exporter 자체 조회도 섞인다). 부하가 없을 때의 바닥값을 먼저 적고 그 차이로 본다. read_key/read_next/read_prev: 인덱스로 찾고 이어 읽음. 인덱스를 넣으면 rnd_next 가 줄고 key/prev 가 늘어야 한다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_handlers_total{job=\"mysqld-exporter-index\",handler=~\"read_rnd_next|read_key|read_next|read_prev|read_first\"}[1m])",
+          "legendFormat": "{{handler}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "풀 스캔 쿼리와 정렬 (초당)",
+      "description": "select_scan: 첫 테이블을 풀 스캔한 쿼리 수. sort_scan: 풀 스캔 결과를 정렬한 횟수. sort_range: 범위 조회 결과를 정렬한 횟수. sort_merge_passes: 정렬 버퍼가 모자라 나눠 정렬한 뒤 합친 횟수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_select_scan{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "select_scan",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "rate(mysql_global_status_sort_scan{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "sort_scan",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B"
+        },
+        {
+          "expr": "rate(mysql_global_status_sort_range{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "sort_range",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C"
+        },
+        {
+          "expr": "rate(mysql_global_status_sort_merge_passes{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "sort_merge_passes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 12,
+      "title": "InnoDB 행 작업 (초당)",
+      "description": "InnoDB 가 실제로 읽고 고친 행 수. 보낸 행 수에 비해 read 가 크면 인덱스가 없다는 뜻이다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 21
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_innodb_row_ops_total{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "{{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 13,
+      "title": "슬로우 쿼리 (초당)",
+      "description": "long_query_time 0.3초 초과 + 인덱스 미사용 기록 수. exporter 자체 조회도 인덱스 미사용으로 잡혀 바닥값이 0이 아니다. 인덱스 미사용은 분당 100건 제한이 걸린 표본이다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 21
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_slow_queries{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "slow_queries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 14,
+      "title": "버퍼 풀 — 데이터가 메모리에 있나, 디스크에서 읽나",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 15,
+      "title": "버퍼 풀 적중률",
+      "description": "1 - 디스크 읽기 ÷ 전체 읽기 요청. 15만 건이면 거의 100%, 1,000만 건에서 떨어지는지 본다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "1 - rate(mysql_global_status_innodb_buffer_pool_reads{job=\"mysqld-exporter-index\"}[1m]) / clamp_min(rate(mysql_global_status_innodb_buffer_pool_read_requests{job=\"mysqld-exporter-index\"}[1m]), 1)",
+          "legendFormat": "hit ratio",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 16,
+      "title": "디스크 읽기 (초당)",
+      "description": "innodb_buffer_pool_reads: 버퍼 풀에 없어 디스크에서 읽은 페이지 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_innodb_buffer_pool_reads{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "disk reads",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "rate(mysql_global_status_innodb_buffer_pool_read_requests{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "read requests",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 17,
+      "title": "버퍼 풀 페이지",
+      "description": "data: 데이터가 든 페이지, free: 빈 페이지, misc: 내부용. free 가 0 근처면 버퍼 풀이 꽉 찼다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "mysql_global_status_buffer_pool_pages{job=\"mysqld-exporter-index\",state=~\"data|free|misc\"}",
+          "legendFormat": "{{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 18,
+      "title": "행 락 — 모두 읽음(UPDATE)이 잠그는 범위",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 19,
+      "title": "행 락 대기 (초당)",
+      "description": "innodb_row_lock_waits 증가율. 모두 읽음이 풀 스캔하면 다른 알림 쓰기가 기다린다",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_innodb_row_lock_waits{job=\"mysqld-exporter-index\"}[1m])",
+          "legendFormat": "lock waits",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "mysql_global_status_innodb_row_lock_current_waits{job=\"mysqld-exporter-index\"}",
+          "legendFormat": "current waits",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 20,
+      "title": "행 락 평균 대기",
+      "description": "innodb_row_lock_time(ms) 증가분 ÷ 대기 횟수 증가분",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(mysql_global_status_innodb_row_lock_time{job=\"mysqld-exporter-index\"}[1m]) / clamp_min(rate(mysql_global_status_innodb_row_lock_waits{job=\"mysqld-exporter-index\"}[1m]), 0.001)",
+          "legendFormat": "avg wait",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 21,
+      "title": "쿼리별 — 20행 보내려고 몇 행 읽었나 (performance_schema digest)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 47
+      }
+    },
+    {
+      "type": "table",
+      "id": 22,
+      "title": "알림 쿼리 digest",
+      "description": "전·후 측정마다 root 로 TRUNCATE TABLE performance_schema.events_statements_summary_by_digest 를 먼저 실행한다. 안 하면 시드 때 쿼리가 섞인다. 누적값이라 시간 범위와 무관하다. examined_per_row 가 핵심 지표다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT\n  LEFT(DIGEST_TEXT, 160)                                   AS query,\n  COUNT_STAR                                               AS calls,\n  ROUND(AVG_TIMER_WAIT/1e9, 3)                             AS avg_ms,\n  ROUND(MAX_TIMER_WAIT/1e9, 3)                             AS max_ms,\n  SUM_ROWS_EXAMINED                                        AS rows_examined,\n  SUM_ROWS_SENT                                            AS rows_sent,\n  SUM_ROWS_AFFECTED                                        AS rows_affected,\n  ROUND(SUM_ROWS_EXAMINED / NULLIF(SUM_ROWS_SENT + SUM_ROWS_AFFECTED, 0), 1) AS examined_per_row,\n  SUM_NO_INDEX_USED                                        AS no_index_used,\n  SUM_SELECT_SCAN                                          AS full_scans,\n  SUM_SORT_ROWS                                            AS sort_rows,\n  ROUND(SUM_LOCK_TIME/1e9, 3)                              AS lock_ms_total\nFROM performance_schema.events_statements_summary_by_digest\nWHERE SCHEMA_NAME = 'shelfeed' AND DIGEST_TEXT LIKE '%notifications%'\nORDER BY SUM_TIMER_WAIT DESC\nLIMIT 15"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 23,
+      "title": "슬로우 로그 — 최근 기록 (mysql.slow_log)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 57
+      }
+    },
+    {
+      "type": "table",
+      "id": 24,
+      "title": "최근 슬로우·인덱스 미사용 쿼리",
+      "description": "0.3초 초과 또는 인덱스 미사용 쿼리. 인덱스 미사용은 분당 100건까지만 남는 표본이다. 건수는 digest 의 no_index_used 로 센다. 측정 전에 root 로 TRUNCATE TABLE mysql.slow_log",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 58
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT start_time, ROUND(TIME_TO_SEC(query_time) + MICROSECOND(query_time)/1e6, 3) AS query_sec, rows_examined, rows_sent,\n       LEFT(CONVERT(sql_text USING utf8mb4), 200) AS sql_text\nFROM mysql.slow_log\nWHERE db = 'shelfeed' AND CONVERT(sql_text USING utf8mb4) NOT LIKE '%mysql.slow_log%'\nORDER BY start_time DESC\nLIMIT 30"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 25,
+      "title": "크기 — 인덱스의 비용",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 66
+      }
+    },
+    {
+      "type": "table",
+      "id": 26,
+      "title": "테이블 크기",
+      "description": "인덱스를 넣은 뒤 index_mib 가 얼마나 늘었는지가 쓰기 비용의 한 축이다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 14,
+        "x": 0,
+        "y": 67
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT TABLE_NAME AS table_name, TABLE_ROWS AS rows_est,\n       ROUND(DATA_LENGTH/1048576, 1)  AS data_mib,\n       ROUND(INDEX_LENGTH/1048576, 1) AS index_mib,\n       ROUND(INDEX_LENGTH/NULLIF(DATA_LENGTH,0), 2) AS index_ratio\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA = 'shelfeed' AND TABLE_NAME IN ('notifications','reviews','feeds','members')\nORDER BY DATA_LENGTH DESC"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": 27,
+      "title": "notifications 인덱스 목록",
+      "description": "INVISIBLE 로 넣은 인덱스는 visible = NO 로 보인다",
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql-index"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 10,
+        "x": 14,
+        "y": 67
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql-index"
+          },
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT INDEX_NAME AS index_name,\n       GROUP_CONCAT(CONCAT(COLUMN_NAME, IF(COLLATION='D',' DESC','')) ORDER BY SEQ_IN_INDEX SEPARATOR ', ') AS columns,\n       MAX(IS_VISIBLE) AS visible\nFROM information_schema.STATISTICS\nWHERE TABLE_SCHEMA = 'shelfeed' AND TABLE_NAME = 'notifications'\nGROUP BY INDEX_NAME\nORDER BY INDEX_NAME"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 28,
+      "title": "알림 API — 앱(8080)이 3309 DB 에 붙어 떠 있고 k6 부하가 돌 때만 값이 나온다",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 74
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 29,
+      "title": "알림 API p95",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 75
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, uri, method) (rate(http_server_requests_seconds_bucket{uri=~\"/api/v1/notifications.*\"}[1m])))",
+          "legendFormat": "{{method}} {{uri}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 30,
+      "title": "알림 API p99",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 75
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, uri, method) (rate(http_server_requests_seconds_bucket{uri=~\"/api/v1/notifications.*\"}[1m])))",
+          "legendFormat": "{{method}} {{uri}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 31,
+      "title": "알림 API 처리량",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 75
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (uri, method, status) (rate(http_server_requests_seconds_count{uri=~\"/api/v1/notifications.*\"}[1m]))",
+          "legendFormat": "{{method}} {{uri}} {{status}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

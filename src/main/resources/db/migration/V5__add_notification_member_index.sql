@@ -1,0 +1,14 @@
+-- V5: notifications(member_id) 인덱스 추가 — INVISIBLE 로 만든다 (이슈 #87).
+--
+-- 알림 목록 · 안 읽은 개수 · 모두 읽음 세 쿼리가 전부 member_id 로 거르는데(NotificationRepository),
+-- notifications 에는 PK 말고 인덱스가 없어 세 쿼리가 모두 테이블 전체를 읽었다.
+-- 로컬 전용 DB(운영 RDS db.t3.micro 맞춤, 알림 약 15만 건) 측정 결과:
+--   BEFORE  : 처리량 약 52/초(목표 82), p99 약 18초, 쿼리당 약 15만 행 읽음, 모두 읽음이 행 잠금 약 15만 개
+--   (member_id): 82/초 전부, p99 약 18 ms, 읽는 행 21~30, 잠금 수십 개
+--   복합 인덱스 두 후보도 쟀지만 차이가 몇 ms 였고, is_read 를 인덱스에 넣으면 읽음 처리 때 인덱스도 고쳐야 해서 이 인덱스를 골랐다.
+--   InnoDB 가 보조 인덱스 끝에 PK 를 붙이므로 (member_id, notification_id) 순으로 정렬돼 최신순 목록도 정렬 없이 읽는다.
+--
+-- INVISIBLE 인덱스는 만들어지고 쓰기마다 갱신되지만 옵티마이저가 쓰지 않는다. 그래서 V5 만으로는 실행 계획이 바뀌지 않는다.
+-- 확인은 한 세션에서만 켜서 한다:  SET SESSION optimizer_switch = 'use_invisible_indexes=on';
+-- 운영에 올릴 때는 V5 를 먼저 배포하고, 실행 계획을 확인한 뒤 V6 를 다음 배포에 넣는다.
+ALTER TABLE notifications ADD INDEX idx_notifications_member (member_id) INVISIBLE;

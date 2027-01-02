@@ -1,0 +1,85 @@
+# 인덱스 실험 전용 DB — 운영 RDS db.t3.micro(2 vCPU / 1 GiB)에 맞춘다.
+# 조회수 실험용 mysql-perf(3308)와 독립이다. 포트·볼륨·프로젝트 이름을 따로 쓴다.
+#
+#   docker compose -f docker-compose.index.yml up -d
+#   PERF_DB_URL='jdbc:mysql://localhost:3309/shelfeed?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&rewriteBatchedStatements=true' \
+#     ./gradlew bootRun --args='--spring.profiles.active=mock-catalog,scale-seed'
+#
+# 버퍼 풀 값의 근거
+#   RDS MySQL 8.0 기본값 innodb_buffer_pool_size = {DBInstanceClassMemory*3/4}
+#   운영 max_connections 61 (application-prod.yml:10) = {DBInstanceClassMemory/12582880}
+#   → DBInstanceClassMemory 는 약 732~744 MiB → 3/4 는 약 549~558 MiB
+#   청크 32M 단위로 맞춰 544M 로 둔다. 추정값이며 실제 RDS 에서 SELECT @@innodb_buffer_pool_size 로 확인하지 않았다.
+#
+# Docker 로 맞추지 못하는 것: t3 CPU 크레딧 소진 후 성능 저하, EBS 디스크 속도, 앱↔DB 네트워크 지연.
+name: shelfeed-index
+
+services:
+  mysql-index:
+    image: mysql:8.0
+    command:
+      - --innodb_buffer_pool_chunk_size=32M
+      - --innodb_buffer_pool_size=544M
+      - --max_connections=61
+      # information_schema 크기·행 수 캐시(기본 24시간)를 끈다. 인덱스를 넣은 직후 INDEX_LENGTH 가 바로 보이게 한다
+      - --information_schema_stats_expiry=0
+      # 슬로우 쿼리 — 인덱스 부재는 쿼리 하나가 실제로 느리므로 여기서 잡혀야 한다
+      - --slow_query_log=1
+      - --long_query_time=0.3
+      - --log_queries_not_using_indexes=1
+      - --log_throttle_queries_not_using_indexes=100
+      - --slow_query_log_file=/var/lib/mysql/slow.log
+      # Grafana 가 SQL 로 최근 슬로우 쿼리를 읽을 수 있게 mysql.slow_log 테이블에도 남긴다
+      - --log_output=FILE,TABLE
+    environment:
+      MYSQL_ROOT_PASSWORD: root1234
+      MYSQL_DATABASE: shelfeed
+      MYSQL_USER: shelfeed
+      MYSQL_PASSWORD: shelfeed
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-index-data:/var/lib/mysql
+      - ./docker/mysql-index/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+
+  # 3309 DB 전용 exporter. 조회수 실험용 mysqld-exporter(9104)와 따로 둔다.
+  # 메인 compose 의 Prometheus 가 host.docker.internal:9105 로 긁는다.
+  mysqld-exporter-index:
+    image: prom/mysqld-exporter:v0.16.0
+    command:
+      - --mysqld.address=mysql-index:3306
+      - --mysqld.username=monitor
+      - --collect.global_status
+      - --collect.info_schema.innodb_metrics
+      - --collect.info_schema.tables
+      - --collect.info_schema.tables.databases=shelfeed
+      - --collect.perf_schema.eventsstatements
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: monitor1234
+    ports:
+      - "9105:9104"
+    depends_on:
+      mysql-index:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.05'
+          memory: 64M
+
+volumes:
+  # INDEX_DB_VOLUME 으로 데이터 저장소만 바꿔 끼운다. 포트·exporter·대시보드는 그대로 쓴다.
+  #   기본(알림 약 15만 건):  docker compose -f docker-compose.index.yml up -d
+  #   1,000만 건 편중 데이터: INDEX_DB_VOLUME=shelfeed-index_mysql-index-10m docker compose -f docker-compose.index.yml up -d
+  mysql-index-data:
+    name: ${INDEX_DB_VOLUME:-shelfeed-index_mysql-index-data}

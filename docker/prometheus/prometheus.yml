@@ -20,6 +20,11 @@ scrape_configs:
     static_configs:
       - targets: ['mysqld-exporter:9104']
 
+  # 인덱스 실험 전용 DB(3309) — docker-compose.index.yml 을 띄웠을 때만 up 이다
+  - job_name: 'mysqld-exporter-index'
+    static_configs:
+      - targets: ['host.docker.internal:9105']
+
   # ClickHouse — 조회 이벤트 수집·집계 파이프라인
   - job_name: clickhouse
     static_configs:
