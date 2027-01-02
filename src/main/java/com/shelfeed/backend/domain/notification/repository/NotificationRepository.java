@@ -3,9 +3,12 @@ package com.shelfeed.backend.domain.notification.repository;
 import com.shelfeed.backend.domain.notification.entity.Notification;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -42,4 +45,31 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     // 모두 읽음이 기준 번호를 이 값보다 크게 옮기지 않게 자르는 데 쓴다.
     @Query("SELECT MAX(n.notificationId) FROM Notification n WHERE n.receiverId = :receiverId")
     Long findLatestNotificationId(@Param("receiverId") Long receiverId);
+
+    // ── 오래된 알림 정리 (NotificationPurgeService) ──────────────────────
+
+    @Query("SELECT MIN(n.notificationId) FROM Notification n")
+    Long findMinNotificationId();
+
+    @Query("SELECT MAX(n.notificationId) FROM Notification n")
+    Long findMaxNotificationId();
+
+    // 이 번호 이상인 첫 알림의 생성 시각. PK 범위로 한 행만 읽는다(경계 이진 탐색용)
+    @Query("SELECT n.createdAt FROM Notification n WHERE n.notificationId >= :id ORDER BY n.notificationId")
+    List<LocalDateTime> findCreatedAtFrom(@Param("id") Long id, Pageable pageable);
+
+    // 경계 번호 앞에서, 보관 기간이 지난 알림을 limit 건만 지운다. PK 범위라 인덱스가 따로 필요 없다.
+    // created_at 을 한 번 더 확인해 경계 앞에 섞인 최근 알림은 남긴다. 호출마다 따로 커밋한다.
+    @Modifying
+    @Transactional
+    @Query(value = """
+            DELETE FROM notifications
+            WHERE notification_id < :boundary
+              AND created_at < :cutoff
+            ORDER BY notification_id
+            LIMIT :limit
+            """, nativeQuery = true)
+    int deleteOlderThan(@Param("boundary") long boundary,
+                        @Param("cutoff") LocalDateTime cutoff,
+                        @Param("limit") int limit);
 }
