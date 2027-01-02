@@ -18,6 +18,9 @@
  *   RATE_UNREAD  안 읽은 개수 요청/초          (기본 40)
  *   RATE_READALL 모두 읽음 요청/초             (기본 2)
  *   DURATION     측정 시간                      (기본 3m)
+ *   HUB_USERS    알림이 몰린 회원 수           (기본 0. 1,000만 건 데이터에서는 50)
+ *                몰린 회원은 member_user_id 끝 두 자리가 37 (docker/mysql-index/notifications-10m.sql)
+ *                일반 회원과 몰린 회원의 응답 시간을 *_normal_* · *_hub_* 지표로 따로 남긴다
  */
 import http from 'k6/http';
 import { check } from 'k6';
@@ -25,6 +28,7 @@ import { Trend, Counter } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const USERS = parseInt(__ENV.USERS || '200');
+const HUB_USERS = parseInt(__ENV.HUB_USERS || '0');
 const DURATION = __ENV.DURATION || '3m';
 const SEED_PASSWORD = 'Seed1234!';           // ScaleSeeder.java:208 의 시드 전용 값
 const FIRST_SEED_USER = 2;                    // 시드 회원 member_user_id 는 2~5000
@@ -33,6 +37,14 @@ const LAST_SEED_USER = 5000;
 const listDuration = new Trend('noti_list_duration', true);
 const unreadDuration = new Trend('noti_unread_duration', true);
 const readAllDuration = new Trend('noti_read_all_duration', true);
+const byKind = {};
+for (const kind of ['normal', 'hub']) {
+  byKind[kind] = {
+    noti_list: new Trend(`noti_list_${kind}_duration`, true),
+    noti_unread: new Trend(`noti_unread_${kind}_duration`, true),
+    noti_read_all: new Trend(`noti_read_all_${kind}_duration`, true),
+  };
+}
 const failures = new Counter('noti_failures');
 
 function rate(name, def) {
@@ -64,48 +76,57 @@ function seedUserIds() {
   return ids;
 }
 
+function hubUserIds() {
+  const ids = [];
+  for (let i = 0; i < HUB_USERS; i++) ids.push(37 + i * 100);
+  return ids;
+}
+
 export function setup() {
   const tokens = [];
-  const ids = seedUserIds();
-  for (let i = 0; i < ids.length; i += 20) {
-    const batch = ids.slice(i, i + 20).map((u) => [
+  const users = seedUserIds().map((id) => ({ id, kind: 'normal' }))
+    .concat(hubUserIds().map((id) => ({ id, kind: 'hub' })));
+  for (let i = 0; i < users.length; i += 20) {
+    const chunk = users.slice(i, i + 20);
+    const batch = chunk.map(({ id: u }) => [
       'POST', `${BASE_URL}/api/v1/auth/login`,
       JSON.stringify({ email: `seed${u}@seed.shelfeed.test`, password: SEED_PASSWORD }),
       { headers: { 'Content-Type': 'application/json' }, tags: { api: 'setup_login' } },
     ]);
-    for (const r of http.batch(batch)) {
+    http.batch(batch).forEach((r, j) => {
       try {
         const t = JSON.parse(r.body)?.data?.accessToken;
-        if (r.status === 200 && t) tokens.push(t);
+        if (r.status === 200 && t) tokens.push({ t, kind: chunk[j].kind });
       } catch (_) { /* 실패한 로그인은 건너뛴다 */ }
-    }
+    });
   }
-  if (tokens.length < USERS * 0.9) throw new Error(`로그인 토큰 ${tokens.length}/${USERS} — 앱과 시드를 확인하라`);
-  console.log(`[notification-index] 토큰 ${tokens.length}개`);
+  if (tokens.length < users.length * 0.9) throw new Error(`로그인 토큰 ${tokens.length}/${users.length} — 앱과 시드를 확인하라`);
+  console.log(`[notification-index] 토큰 ${tokens.length}개 (몰린 회원 ${tokens.filter((x) => x.kind === 'hub').length}명)`);
   return { tokens };
 }
 
-function auth(data) {
-  const t = data.tokens[Math.floor(Math.random() * data.tokens.length)];
-  return { headers: { Authorization: `Bearer ${t}` } };
+function auth(data, api) {
+  const { t, kind } = data.tokens[Math.floor(Math.random() * data.tokens.length)];
+  return { kind, params: { headers: { Authorization: `Bearer ${t}` }, tags: { api, kind } } };
 }
 
-function record(res, trend, api) {
+function record(res, trend, api, kind) {
   trend.add(res.timings.duration);
-  if (!check(res, { [`${api} 200`]: (r) => r.status === 200 })) failures.add(1, { api });
+  byKind[kind][api].add(res.timings.duration);
+  if (!check(res, { [`${api} 200`]: (r) => r.status === 200 })) failures.add(1, { api, kind });
 }
 
 export function list(data) {
-  const p = auth(data); p.tags = { api: 'noti_list' };
-  record(http.get(`${BASE_URL}/api/v1/notifications?limit=20`, p), listDuration, 'noti_list');
+  const { kind, params } = auth(data, 'noti_list');
+  record(http.get(`${BASE_URL}/api/v1/notifications?limit=20`, params), listDuration, 'noti_list', kind);
 }
 
 export function unread(data) {
-  const p = auth(data); p.tags = { api: 'noti_unread' };
-  record(http.get(`${BASE_URL}/api/v1/notifications/unread-count`, p), unreadDuration, 'noti_unread');
+  const { kind, params } = auth(data, 'noti_unread');
+  record(http.get(`${BASE_URL}/api/v1/notifications/unread-count`, params), unreadDuration, 'noti_unread', kind);
 }
 
 export function readAll(data) {
-  const p = auth(data); p.tags = { api: 'noti_read_all' };
-  record(http.patch(`${BASE_URL}/api/v1/notifications/read-all`, null, p), readAllDuration, 'noti_read_all');
+  const { kind, params } = auth(data, 'noti_read_all');
+  record(http.patch(`${BASE_URL}/api/v1/notifications/read-all`, null, params), readAllDuration, 'noti_read_all', kind);
 }

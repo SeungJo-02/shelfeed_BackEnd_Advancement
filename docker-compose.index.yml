@@ -78,4 +78,8 @@ services:
           memory: 64M
 
 volumes:
+  # INDEX_DB_VOLUME 으로 데이터 저장소만 바꿔 끼운다. 포트·exporter·대시보드는 그대로 쓴다.
+  #   기본(알림 약 15만 건):  docker compose -f docker-compose.index.yml up -d
+  #   1,000만 건 편중 데이터: INDEX_DB_VOLUME=shelfeed-index_mysql-index-10m docker compose -f docker-compose.index.yml up -d
   mysql-index-data:
+    name: ${INDEX_DB_VOLUME:-shelfeed-index_mysql-index-data}

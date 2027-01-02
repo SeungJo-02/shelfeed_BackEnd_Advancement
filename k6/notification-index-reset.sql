@@ -2,7 +2,8 @@
 --   docker exec -i shelfeed-index-mysql-index-1 mysql -uroot -proot1234 shelfeed < k6/notification-index-reset.sql
 --
 -- 1) 모두 읽음(read-all)이 바꾼 is_read 를 시드 직후 값으로 되돌린다. 백업 테이블은 처음 한 번만 만든다.
-CREATE TABLE IF NOT EXISTS notification_is_read_backup AS
+-- PK 를 붙여 둔다. 1,000만 건에서 되돌릴 때 조인이 PK 로 찾게 한다.
+CREATE TABLE IF NOT EXISTS notification_is_read_backup (PRIMARY KEY (notification_id)) AS
   SELECT notification_id, is_read FROM notifications;
 UPDATE notifications n JOIN notification_is_read_backup b ON b.notification_id = n.notification_id
    SET n.is_read = b.is_read
